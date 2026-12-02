@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\MasterPejabatController;
 use App\Http\Controllers\Admin\PegawaiController;
 use App\Http\Controllers\PasswordChangeController;
 use App\Http\Controllers\ProfileController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 
@@ -15,8 +16,8 @@ Route::get('/', function () {
     return redirect()->route('login');
 });
 
-Route::get('/dashboard', function () {
-    if (auth()->user()->hasRole('admin')) {
+Route::get('/dashboard', function (Request $request) {
+    if ($request->user()->hasRole('admin')) {
         return redirect()->route('admin.dashboard');
     }
     return redirect()->route('pegawai.dashboard');

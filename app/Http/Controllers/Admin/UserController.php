@@ -72,9 +72,9 @@ class UserController extends Controller
         return redirect()->route('admin.users.index')->with('success', 'Data pengguna berhasil diperbarui.');
     }
 
-    public function destroy(User $pengguna)
+    public function destroy(Request $request, User $pengguna)
     {
-        if ($pengguna->id === auth()->id()) {
+        if ($pengguna->id === $request->user()->id) {
             return redirect()->route('admin.users.index')->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
         }
 
