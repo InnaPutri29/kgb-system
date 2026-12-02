@@ -28,15 +28,12 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        $user = Auth::user();
+        $user = $request->user();
 
         // Jika pegawai login pertama kali, paksa ganti password dulu (Admin tidak diwajibkan)
         if ($user->is_first_login && $user->hasRole('pegawai')) {
             return redirect()->route('password.change');
         }
-
-// Ganti baris return redirect bawaan dengan logika ini:
-$user = auth()->user();
 
 if ($user->hasRole('admin')) {
     return redirect()->intended(route('admin.dashboard'));

@@ -9,9 +9,9 @@ class NotificationController extends Controller
     /**
      * Tandai satu notifikasi sebagai dibaca.
      */
-    public function read($id)
+    public function read(Request $request, $id)
     {
-        $notification = auth()->user()->notifications()->findOrFail($id);
+        $notification = $request->user()->notifications()->findOrFail($id);
         $notification->markAsRead();
 
         return back()->with('success', 'Notifikasi berhasil ditandai sebagai dibaca.');
@@ -20,9 +20,9 @@ class NotificationController extends Controller
     /**
      * Tandai semua notifikasi sebagai dibaca.
      */
-    public function readAll()
+    public function readAll(Request $request)
     {
-        auth()->user()->unreadNotifications->markAsRead();
+        $request->user()->unreadNotifications->markAsRead();
 
         return back()->with('success', 'Semua notifikasi berhasil ditandai sebagai dibaca.');
     }
