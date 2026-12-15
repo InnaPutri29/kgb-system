@@ -72,19 +72,21 @@ class SiapkanDataUjiCommand extends Command
         $tahun2 = $tanggal->year - 2;
         $skLama = ['nomor_sk_terakhir' => '800/045/KPG.14/Kepegumas/RSDS', 'tanggal_sk_terakhir' => $tanggal->copy()->subYears(2)->subMonth(), 'master_pejabat_id' => $direktur->id];
 
-        // [kode, NIP, skenario, golongan, pangkat, MKG, gaji, jatuh tempo (hari dari tanggal uji), hukdis, PKP]
+        // [kode, NIP, skenario, golongan, pangkat, MKG, jatuh tempo (hari dari tanggal uji), hukdis, PKP]
+        // Gaji pokok diambil dari Master Gaji (PP 5/2024) sesuai golongan dan MKG
         $daftar = [
-            ['P1', '199001012015011001', 'Layak KGB', 'III/a', 'Penata Muda', 4, 2964000, 30, false, [$tahun1 => 'Baik', $tahun2 => 'Sangat Baik']],
-            ['P2', '199102022015012002', 'Sedang hukuman disiplin', 'III/a', 'Penata Muda', 4, 2964000, 15, true, [$tahun1 => 'Baik', $tahun2 => 'Baik']],
-            ['P3', '199203032016011003', 'PKP belum lengkap', 'III/a', 'Penata Muda', 2, 2873500, 20, false, [$tahun1 => 'Baik']],
-            ['P4', '199304042016012004', 'Predikat di bawah Baik', 'III/a', 'Penata Muda', 2, 2873500, 45, false, [$tahun1 => 'Butuh Perbaikan', $tahun2 => 'Baik']],
-            ['P5', '199405052017011005', 'Belum jatuh tempo', 'III/a', 'Penata Muda', 0, 2785700, 120, false, [$tahun1 => 'Baik', $tahun2 => 'Baik']],
-            ['P6', '199506062017012006', 'Layak, gaji I/b (lookup melompat)', 'I/b', 'Juru Muda Tingkat I', 4, 1840800, 40, false, [$tahun1 => 'Sangat Baik', $tahun2 => 'Baik']],
+            ['P1', '199001012015011001', 'Layak KGB', 'III/a', 'Penata Muda', 4, 60, false, [$tahun1 => 'Baik', $tahun2 => 'Sangat Baik']],
+            ['P2', '198702022011012002', 'Sedang hukuman disiplin', 'III/b', 'Penata Muda Tingkat I', 6, 15, true, [$tahun1 => 'Baik', $tahun2 => 'Baik']],
+            ['P3', '199203032016011003', 'PKP belum lengkap', 'II/c', 'Pengatur', 5, 20, false, [$tahun1 => 'Baik']],
+            ['P4', '198504042010012004', 'Predikat di bawah Baik', 'III/c', 'Penata', 8, 45, false, [$tahun1 => 'Butuh Perbaikan', $tahun2 => 'Baik']],
+            ['P5', '197905052005011005', 'Belum jatuh tempo', 'IV/a', 'Pembina', 10, 120, false, [$tahun1 => 'Baik', $tahun2 => 'Baik']],
+            ['P6', '199506062017012006', 'Layak, gaji I/b (lookup melompat)', 'I/b', 'Juru Muda Tingkat I', 4, 40, false, [$tahun1 => 'Sangat Baik', $tahun2 => 'Baik']],
         ];
 
         $baris = [];
-        foreach ($daftar as [$kode, $nip, $skenario, $gol, $pangkat, $mkg, $gaji, $hari, $hukdis, $pkp]) {
+        foreach ($daftar as [$kode, $nip, $skenario, $gol, $pangkat, $mkg, $hari, $hukdis, $pkp]) {
             $jatuhTempo = $tanggal->copy()->addDays($hari);
+            $gaji = $rules->lookupGaji($gol, $mkg);
             $pegawai = $this->buatPegawai($kode, $nip, $gol, $pangkat, $mkg, $gaji, $jatuhTempo->copy()->subYears(2), $hukdis, false, $skLama);
             foreach ($pkp as $tahun => $predikat) {
                 PkpEvaluasi::create(['pegawai_id' => $pegawai->id, 'tahun_penilaian' => $tahun, 'predikat' => $predikat]);
@@ -94,7 +96,7 @@ class SiapkanDataUjiCommand extends Command
 
         // P7: sudah punya SK Final (butir 25)
         $tmtBaru = $tanggal->copy()->subMonths(3)->startOfMonth();
-        $p7 = $this->buatPegawai('P7', '198807072012011007', 'III/a', 'Penata Muda', 8, 3153600, $tmtBaru, false, false, [
+        $p7 = $this->buatPegawai('P7', '198207072008011007', 'III/d', 'Penata Tingkat I', 12, $rules->lookupGaji('III/d', 12), $tmtBaru, false, false, [
             'nomor_sk_terakhir' => '800/012/KPG.14/Kepegumas/RSDS', 'tanggal_sk_terakhir' => $tmtBaru->copy()->subYears(2)->subMonth(), 'master_pejabat_id' => $direktur->id,
         ]);
         foreach ([$tahun1 => 'Baik', $tahun2 => 'Baik'] as $tahun => $predikat) {
@@ -106,9 +108,9 @@ class SiapkanDataUjiCommand extends Command
             'nomor_sk_baru' => '800/UJI-07/KPG.14/Kepegumas/RSDS',
             'tanggal_ditetapkan' => $tmtBaru->copy()->subMonth(),
             'tmt_baru' => $tmtBaru,
-            'gaji_pokok_lama' => 3057300,
-            'gaji_pokok_baru' => $rules->lookupGaji('III/a', 8),
-            'masa_kerja_tahun_baru' => 8,
+            'gaji_pokok_lama' => $rules->lookupGaji('III/d', 10),
+            'gaji_pokok_baru' => $rules->lookupGaji('III/d', 12),
+            'masa_kerja_tahun_baru' => 12,
             'masa_kerja_bulan_baru' => 0,
             'tmt_yad' => $tmtBaru->copy()->addYears(2),
             'pejabat_penetap' => $instansi?->nama_direktur ?? '-',
