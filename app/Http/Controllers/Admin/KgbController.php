@@ -269,28 +269,28 @@ class KgbController extends Controller
     }
 
     /**
-     * Download PDF SK KGB.
+     * Download PDF SK KGB (memakai ulang file draf tersimpan selama data & template belum berubah).
      */
     public function downloadPdf(RiwayatKgb $riwayat)
     {
-        $riwayat->load('pegawai');
+        $riwayat->load('pegawai.masterPejabat');
 
         $instansi = PengaturanInstansi::first();
         $pejabatTerdahulu = $riwayat->pegawai->masterPejabat;
 
-        $isiPdf = SkPdf::buat([
-            'riwayat'          => $riwayat,
-            'pegawai'          => $riwayat->pegawai,
-            'instansi'         => $instansi,
-            'pejabatTerdahulu' => $pejabatTerdahulu,
-        ]);
+        $hash = $this->hitungHashSkPdf($riwayat, $riwayat->pegawai, $instansi, $pejabatTerdahulu);
+        $expectedPath = $this->pathDrafPdf($riwayat, $hash);
+
+        if (!Storage::disk('public')->exists($expectedPath)) {
+            $expectedPath = $this->generateAndSavePdf($riwayat, $riwayat->pegawai, $instansi, $pejabatTerdahulu);
+            $riwayat->update(['file_pdf_path' => $expectedPath]);
+        }
 
         $namaClean = trim(preg_replace('/_+/', '_', str_replace(' ', '_', preg_replace('/[^a-zA-Z0-9\s]/', '', $riwayat->pegawai->nama_lengkap))), '_');
         $filename = 'SK_KGB_' . $namaClean . '_' . $riwayat->pegawai->nip . '.pdf';
 
-        return response($isiPdf, 200, [
-            'Content-Type'        => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+        return Storage::disk('public')->download($expectedPath, $filename, [
+            'Content-Type' => 'application/pdf',
         ]);
     }
 
@@ -363,6 +363,62 @@ class KgbController extends Controller
     }
 
 
+    private function pathDrafPdf(RiwayatKgb $riwayat, string $hash): string
+    {
+        return "sk_kgb/SK_KGB_{$riwayat->id}_{$hash}.pdf";
+    }
+
+    private function hitungHashSkPdf(
+        RiwayatKgb $riwayat,
+        Pegawai $pegawai,
+        ?PengaturanInstansi $instansi,
+        ?MasterPejabat $pejabatTerdahulu
+    ): string {
+        $logoInstansiPath = ($instansi && $instansi->logo)
+            ? storage_path('app/public/' . $instansi->logo)
+            : null;
+        $formatTanggal = fn ($nilai) => $nilai ? Carbon::parse($nilai)->toDateString() : null;
+
+        $payload = [
+            'riwayat' => [
+                $riwayat->nomor_sk_baru,
+                $formatTanggal($riwayat->tanggal_ditetapkan),
+                (int) $riwayat->gaji_pokok_lama,
+                (int) $riwayat->gaji_pokok_baru,
+                $formatTanggal($riwayat->tmt_baru),
+                $formatTanggal($riwayat->tmt_yad),
+                (int) $riwayat->masa_kerja_tahun_baru,
+                (int) $riwayat->masa_kerja_bulan_baru,
+            ],
+            'pegawai' => [
+                $pegawai->nama_lengkap,
+                $pegawai->nip,
+                $pegawai->pangkat,
+                $pegawai->golongan,
+                $pegawai->jabatan,
+                $pegawai->kantor_tempat_kerja,
+                $formatTanggal($pegawai->tanggal_sk_terakhir),
+                $pegawai->nomor_sk_terakhir,
+            ],
+            'pejabat' => $pejabatTerdahulu?->nama_jabatan,
+            'instansi' => [
+                $instansi?->logo,
+                $instansi?->nama_instansi,
+                $instansi?->alamat,
+                $instansi?->nama_direktur,
+                $instansi?->pangkat_direktur,
+            ],
+            'mtimes' => [
+                @filemtime(resource_path('views/admin/kgb/sk-pdf.blade.php')) ?: null,
+                @filemtime(public_path('images/tte_logo.png')) ?: null,
+                @filemtime(resource_path('fonts/BKANT.TTF')) ?: null,
+                $logoInstansiPath ? (@filemtime($logoInstansiPath) ?: null) : null,
+            ],
+        ];
+
+        return substr(hash('sha256', json_encode($payload)), 0, 16);
+    }
+
     private function generateAndSavePdf(
         RiwayatKgb $riwayat,
         Pegawai $pegawai,
@@ -376,10 +432,19 @@ class KgbController extends Controller
             'pejabatTerdahulu' => $pejabatTerdahulu,
         ]);
 
-        $dir      = 'sk_kgb';
-        $namaClean = trim(preg_replace('/_+/', '_', str_replace(' ', '_', preg_replace('/[^a-zA-Z0-9\s]/', '', $pegawai->nama_lengkap))), '_');
-        $filename = "SK_KGB_{$namaClean}_{$pegawai->nip}.pdf";
-        $fullPath = "{$dir}/{$filename}";
+        $hash     = $this->hitungHashSkPdf($riwayat, $pegawai, $instansi, $pejabatTerdahulu);
+        $fullPath = $this->pathDrafPdf($riwayat, $hash);
+
+        // Hapus file cache versi lama milik riwayat ini saja (tidak menyentuh format nama file lama)
+        $prefix = "sk_kgb/SK_KGB_{$riwayat->id}_";
+        if (
+            $riwayat->file_pdf_path
+            && $riwayat->file_pdf_path !== $fullPath
+            && str_starts_with($riwayat->file_pdf_path, $prefix)
+            && Storage::disk('public')->exists($riwayat->file_pdf_path)
+        ) {
+            Storage::disk('public')->delete($riwayat->file_pdf_path);
+        }
 
         Storage::disk('public')->put($fullPath, $isiPdf);
 
